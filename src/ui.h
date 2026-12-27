@@ -12,7 +12,7 @@ namespace ui {
     constexpr Rgb BG{18, 19, 22}, BTN{48, 50, 57}, LIT{0, 150, 210}, WHITE{240, 240, 240}, RED{215, 45, 45},
             GREEN{30, 165, 110}, YELLOW{220, 180, 20}, BLUE{50, 110, 200}, GREY{140, 142, 150};
 
-    constexpr int CLOSE = -1;
+    constexpr int CLOSE = -1, NEXT_MODE = -3;
 
     // cmd = LG NEC command byte (address 0x04), or CLOSE
     struct Key {
@@ -47,6 +47,7 @@ namespace ui {
             {1130, 130, 110, 120, "CH +", 0x00, BTN},
             {1130, 364, 110, 120, "CH -", 0x01, BTN},
             {1130, 30, 110, 70, "CLOSE", CLOSE, GREY},
+            {900, 30, 110, 70, "MODE", NEXT_MODE, GREY},
             // bottom: apps, colours, playback
             {40, 540, 190, 70, "NETFLIX", 0x56, WHITE},
             {242, 540, 190, 70, "PRIME", 0x5C, WHITE},

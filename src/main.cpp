@@ -36,12 +36,13 @@
 
 WUPS_PLUGIN_NAME("LGremoteWiiU");
 WUPS_PLUGIN_DESCRIPTION("LG TV remote on the GamePad. Opens with the TV button.");
-WUPS_PLUGIN_VERSION("v0.1.1");
+WUPS_PLUGIN_VERSION("v0.1.2");
 WUPS_PLUGIN_AUTHOR("katsperino");
 WUPS_PLUGIN_LICENSE("GPL-3.0-or-later");
 
 extern "C" volatile int ir_last_result;
 extern "C" volatile int ir_last_reply;
+extern "C" volatile uint32_t ir_forced_rate;
 
 namespace {
 
@@ -51,6 +52,10 @@ namespace {
     // result of the last infrared send, shown on the GamePad
     char gStatus[32] = "PRESS A KEY";
     std::atomic<int> gStatusSeq{0};
+
+    // test modes: different ways of putting the same code on the infrared LED
+    constexpr int NUM_MODES = 5;
+    std::atomic<int> gMode{1};
 
     // ---- infrared runs on its own thread so the game never waits for it ----
     constexpr uint32_t STACK_SIZE = 0x4000;
@@ -62,6 +67,7 @@ namespace {
 
     int irThread(int, const char **) {
         static uint32_t timings[IR_MAX_TIMINGS];
+        static uint32_t delayed[IR_MAX_TIMINGS + 2];
         for (;;) {
             OSMessage m;
             OSReceiveMessage(&gQueue, &m, OS_MESSAGE_FLAGS_BLOCKING);
@@ -74,9 +80,19 @@ namespace {
             uint32_t freq = 38000;
             float duty = 0.33f;
             size_t n = IR_Encode(&s, timings, IR_MAX_TIMINGS, &freq, &duty);
-            int r = n ? IR_SendTimings(freq, duty, timings, n) : -9;
+            int mode = gMode.load();
+            // 1: as is, 2: 30 ms quiet first (the GamePad sends its own header burst),
+            // 3: quiet + 36 kbit/s, 4: quiet + three times, 5: quiet + 36 kbit/s + three times
+            ir_forced_rate = (mode == 3 || mode == 5) ? 36000 : 0;
+            int times = (mode >= 4) ? 3 : 1;
+            delayed[0] = 0;
+            delayed[1] = 30000;
+            memcpy(delayed + 2, timings, n * sizeof(uint32_t));
+            int r = n ? 0 : -9;
+            for (int i = 0; i < times && r == 0; i++)
+                r = mode == 1 ? IR_SendTimings(freq, duty, timings, n) : IR_SendTimings(freq, duty, delayed, n + 2);
             const char *step = r == -2 ? "CONNECT" : r == -3 ? "SEND" : "SETUP";
-            if (r == 0) snprintf(gStatus, sizeof gStatus, "SENT OK");
+            if (r == 0) snprintf(gStatus, sizeof gStatus, "MODE %d SENT OK", mode);
             else
                 snprintf(gStatus, sizeof gStatus, "%s ERR %d %d %d", step, -r, ir_last_result, ir_last_reply);
             gStatusSeq++;
@@ -183,6 +199,12 @@ namespace {
         int cmd = ui::KEYS[key].cmd;
         if (newPress) {
             if (cmd == ui::CLOSE) close();
+            else if (cmd == ui::NEXT_MODE) {
+                int mode = gMode.load() % NUM_MODES + 1;
+                gMode.store(mode);
+                snprintf(gStatus, sizeof gStatus, "MODE %d", mode);
+                gStatusSeq++;
+            }
             else post(cmd);
             sRepeat = 0;
         } else if (repeats(cmd) && ++sRepeat > 30) {

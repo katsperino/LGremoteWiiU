@@ -42,6 +42,7 @@ static uint8_t sir[4096];
 /* Changed for LGremoteWiiU: kept for on-screen diagnostics. */
 volatile int ir_last_result; /* what CCRCDCPerIrdaControl returned */
 volatile int ir_last_reply;  /* first reply byte, 0 = accepted */
+volatile uint32_t ir_forced_rate; /* 0 = pick the rate nearest the carrier */
 
 static uint32_t distance(uint32_t a, uint32_t b)
 {
@@ -85,6 +86,9 @@ int IR_SendTimings(uint32_t frequency, float duty_cycle, const uint32_t *timings
     size_t best = 0;
     for (size_t i = 1; i < sizeof rates / sizeof rates[0]; i++)
         if (distance(rates[i].rate, frequency) < distance(rates[best].rate, frequency)) best = i;
+    if (ir_forced_rate)
+        for (size_t i = 0; i < sizeof rates / sizeof rates[0]; i++)
+            if (rates[i].rate == ir_forced_rate) best = i;
     uint32_t rate = rates[best].rate;
     if (distance(rate, frequency) > frequency / 8) return -1; /* no bit rate near this carrier */
 
