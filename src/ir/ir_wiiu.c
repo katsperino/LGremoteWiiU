@@ -39,6 +39,10 @@ static uint8_t *reply;
 #define REQUEST_SIZE CCR_CDC_IRDA_DATA_TRANSFER_SIZE
 static uint8_t sir[4096];
 
+/* Changed for LGremoteWiiU: kept for on-screen diagnostics. */
+volatile int ir_last_result; /* what CCRCDCPerIrdaControl returned */
+volatile int ir_last_reply;  /* first reply byte, 0 = accepted */
+
 static uint32_t distance(uint32_t a, uint32_t b)
 {
     return a > b ? a - b : b - a;
@@ -47,7 +51,9 @@ static uint32_t distance(uint32_t a, uint32_t b)
 static int control(uint32_t size)
 {
     reply[0] = 0xFF;
-    if (CCRCDCPerIrdaControl(CCR_CDC_DESTINATION_DRC0, request, size, reply, 1) != 0) return -1;
+    ir_last_result = CCRCDCPerIrdaControl(CCR_CDC_DESTINATION_DRC0, request, size, reply, 1);
+    ir_last_reply = reply[0];
+    if (ir_last_result != 0) return -1;
     return reply[0] == 0 ? 0 : -1;
 }
 

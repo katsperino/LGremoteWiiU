@@ -27,6 +27,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include "ir_wiiu.h"
@@ -35,14 +36,21 @@
 
 WUPS_PLUGIN_NAME("LGremoteWiiU");
 WUPS_PLUGIN_DESCRIPTION("LG TV remote on the GamePad. Opens with the TV button.");
-WUPS_PLUGIN_VERSION("v0.1.0");
+WUPS_PLUGIN_VERSION("v0.1.1");
 WUPS_PLUGIN_AUTHOR("katsperino");
 WUPS_PLUGIN_LICENSE("GPL-3.0-or-later");
+
+extern "C" volatile int ir_last_result;
+extern "C" volatile int ir_last_reply;
 
 namespace {
 
     std::atomic<bool> gOpen{false};
     std::atomic<int> gLit{-2}; // key being pressed
+
+    // result of the last infrared send, shown on the GamePad
+    char gStatus[32] = "PRESS A KEY";
+    std::atomic<int> gStatusSeq{0};
 
     // ---- infrared runs on its own thread so the game never waits for it ----
     constexpr uint32_t STACK_SIZE = 0x4000;
@@ -66,7 +74,12 @@ namespace {
             uint32_t freq = 38000;
             float duty = 0.33f;
             size_t n = IR_Encode(&s, timings, IR_MAX_TIMINGS, &freq, &duty);
-            if (n) IR_SendTimings(freq, duty, timings, n);
+            int r = n ? IR_SendTimings(freq, duty, timings, n) : -9;
+            const char *step = r == -2 ? "CONNECT" : r == -3 ? "SEND" : "SETUP";
+            if (r == 0) snprintf(gStatus, sizeof gStatus, "SENT OK");
+            else
+                snprintf(gStatus, sizeof gStatus, "%s ERR %d %d %d", step, -r, ir_last_result, ir_last_reply);
+            gStatusSeq++;
         }
     }
 
@@ -204,6 +217,7 @@ namespace {
     GeoBuf gGeo[NUM_GEO];
     int gCur = 0;
     int gBuiltLit = -100;
+    int gBuiltSeq = -1;
     uint32_t gCount = 0;
 
     uint8_t linear(uint8_t v) {
@@ -255,7 +269,7 @@ namespace {
                         g.colS[n * 4 + 3] = 255;
                     }
                 },
-                lit);
+                lit, gStatus);
         gCount = n;
         gBuiltLit = lit;
         GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, g.pos, n * 12);
@@ -282,7 +296,11 @@ namespace {
             return false;
         }
         int lit = gLit.load();
-        if (lit != gBuiltLit) rebuild(lit);
+        int seq = gStatusSeq.load();
+        if (lit != gBuiltLit || seq != gBuiltSeq) {
+            gBuiltSeq = seq;
+            rebuild(lit);
+        }
         return true;
     }
 

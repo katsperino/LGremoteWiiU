@@ -105,7 +105,7 @@ namespace ui {
     }
 
     template<typename R>
-    void draw(R rect, int lit) {
+    void draw(R rect, int lit, const char *status = "") {
         rect(0, 0, VW, VH, BG);
         for (int i = 0; i < NUM_KEYS; i++) {
             const Key &k = KEYS[i];
@@ -117,5 +117,6 @@ namespace ui {
             text(rect, k.x + k.w * 0.5f, k.y + k.h * 0.5f, k.label, px, fg);
         }
         text(rect, 210, 510, "TV BUTTON CLOSES", 2.0f, GREY);
+        text(rect, 1063, 565, status, 3.0f, WHITE);
     }
 } // namespace ui
